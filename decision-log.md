@@ -1,2 +1,3 @@
 2026-11-07 | Dedicated Kali VM (prebuilt) for the thesis | keep main env clean + reproducible baseline | isolated, snapshot-able box | VM up
 2026-11-07 | VS Code as the editor | one place for code + md files + git | - | installed and working
+2026-11-07 | Installed Docker and stood up DVWA (vulnerables/web-dvwa) in a container on :8080, security Low | I need a stable, isolated, known-vulnerable target with reproducible ground truth | one-command, repeatable target without touching the host | works — logged in as admin, security set to Low
