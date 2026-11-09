@@ -1,4 +1,8 @@
-2026-11-07 | Dedicated Kali VM (prebuilt) for the thesis | keep main env clean + reproducible baseline | isolated, snapshot-able box | VM up
-2026-11-07 | VS Code as the editor | one place for code + md files + git | - | installed and working
-2026-11-07 | Installed Docker and stood up DVWA (vulnerables/web-dvwa) in a container on :8080, security Low | I need a stable, isolated, known-vulnerable target with reproducible ground truth | one-command, repeatable target without touching the host | works — logged in as admin, security set to Low
-2026-11-07 | Provider-agnostic LLM backend via LiteLLM; dev model anthropic/claude-haiku-5-5 | need to swap providers without rewriting agent code + keep dev cost low; free tiers (Gemini/Groq) were unavailable or unreliable at the time | one completion() call works, model string swappable | works — test_llm.py returns "pong"
+# Decision Log
+
+| Date | Decision | Why | Expected | Result |
+|------|----------|-----|----------|--------|
+| 2026-11-07 | Dedicated Kali VM (prebuilt) for the thesis | keep main env clean + reproducible baseline | isolated, snapshot-able box | VM up |
+| 2026-11-07 | VS Code as the editor | one place for code + md files + git | - | installed and working |
+| 2026-11-07 | Installed Docker and stood up DVWA (vulnerables/web-dvwa) in a container on :8080, security Low | need a stable, isolated, known-vulnerable target with reproducible ground truth | one-command, repeatable target without touching the host | works — logged in as admin, security set to Low |
+| 2026-11-07 | Provider-agnostic LLM backend via LiteLLM; dev model anthropic/claude-haiku-5-5 | swap providers without rewriting agent code + keep dev cost low; free tiers (Gemini/Groq) unavailable/unreliable at the time | one completion() call works, model string swappable | works — test_llm.py returns "pong" |
