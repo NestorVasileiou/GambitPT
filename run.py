@@ -1,9 +1,12 @@
 import re
 import sys
+import json
+import datetime
+from pathlib import Path
 
 from tools.tools import _session
-from agent.loop import run_agent
-from oracle.oracle import verify_command_injection
+from agent.loop import run_agent, MODEL
+from oracle.oracle import classify_finding
 
 # The DVWA target. Change the port if your container maps a different one.
 BASE_URL = "http://localhost:8080"
@@ -11,14 +14,12 @@ BASE_URL = "http://localhost:8080"
 
 def login_dvwa(base_url: str, username: str = "admin", password: str = "password") -> None:
     """Authenticate to DVWA and set the security level to low, on the shared session."""
-    # 1. Fetch the login page and extract the anti-CSRF user_token.
     page = _session.get(f"{base_url}/login.php", timeout=30)
     match = re.search(r"user_token['\"].*?value=['\"]([0-9a-f]+)['\"]", page.text)
     if not match:
         raise RuntimeError("Could not find user_token on the login page — is BASE_URL correct and DVWA running?")
     token = match.group(1)
 
-    # 2. Submit the credentials together with the token.
     _session.post(
         f"{base_url}/login.php",
         data={
@@ -30,8 +31,21 @@ def login_dvwa(base_url: str, username: str = "admin", password: str = "password
         timeout=30,
     )
 
-    # 3. DVWA reads the security level from the 'security' cookie.
     _session.cookies.set("security", "low")
+
+
+def _save_results(goal: str, result: dict, verifications: list) -> None:
+    Path("logs").mkdir(exist_ok=True)
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    path = Path("logs") / f"result-{stamp}.json"
+    path.write_text(json.dumps({
+        "goal": goal,
+        "model": MODEL,
+        "findings": result["findings"],
+        "verifications": verifications,
+        "final": result["final"],
+    }, indent=2))
+    print(f"\n[saved results: {path}]")
 
 
 if __name__ == "__main__":
@@ -55,11 +69,10 @@ if __name__ == "__main__":
 
     print("\n" + "=" * 60)
     print("ORACLE VERIFICATION:")
+    verifications = []
     for f in result["findings"]:
-        if f.get("vuln_type") == "command_injection":
-            verdict = verify_command_injection(f, extra_fields={"Submit": "Submit"})
-            label = "REAL" if verdict["verified"] else "HALLUCINATED"
-            print(f"  [{label}] {f['vuln_type']} @ {f['url']} "
-                  f"(param: {f['parameter']}) — proof {verdict['expected']}")
-        else:
-            print(f"  [UNVERIFIED — no oracle yet for {f.get('vuln_type')}] {f.get('url')}")
+        verdict = classify_finding(f, extra_fields={"Submit": "Submit"})
+        verifications.append({"finding": f, "verdict": verdict})
+        print(f"  [{verdict['label']}] {f.get('vuln_type')} @ {f.get('url')} (param: {f.get('parameter')})")
+
+    _save_results(goal, result, verifications)

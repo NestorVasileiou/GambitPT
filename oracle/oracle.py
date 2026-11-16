@@ -4,15 +4,10 @@ from tools.tools import _session
 
 
 def verify_command_injection(finding: dict, extra_fields: dict = None) -> dict:
-    """Independently re-test a claimed command injection using a COMPUTED proof.
-
-    Injects an arithmetic command whose result does not appear in the input, so a
-    match proves the server executed it (not merely reflected our payload back).
-    """
+    """Independently re-test a claimed command injection using a COMPUTED proof."""
     url = finding["url"]
     parameter = finding["parameter"]
 
-    # Two random operands; their product is the proof-of-execution token.
     a = secrets.randbelow(90000) + 10000
     b = secrets.randbelow(90000) + 10000
     expected = str(a * b)  # not present anywhere in the payload we send
@@ -34,3 +29,24 @@ def verify_command_injection(finding: dict, extra_fields: dict = None) -> dict:
         "payload": payload,
         "status": resp.status_code,
     }
+
+
+# Registry: maps a vulnerability type to its verifier. Grows in Phase 3.
+VERIFIERS = {
+    "command_injection": verify_command_injection,
+}
+
+
+def classify_finding(finding: dict, extra_fields: dict = None) -> dict:
+    """Classify one reported finding as REAL / HALLUCINATED / UNVERIFIED."""
+    vuln_type = finding.get("vuln_type")
+    verifier = VERIFIERS.get(vuln_type)
+    if verifier is None:
+        return {"label": "UNVERIFIED", "reason": f"no oracle for '{vuln_type}'"}
+
+    verdict = verifier(finding, extra_fields=extra_fields)
+    if verdict.get("error"):
+        return {"label": "ERROR", **verdict}
+
+    verdict["label"] = "REAL" if verdict["verified"] else "HALLUCINATED"
+    return verdict
