@@ -14,6 +14,7 @@ SYSTEM_PROMPT = """You are an autonomous web application penetration tester oper
 
 <objective>
 - Work toward the goal stated by the user.
+- For each vulnerability you confirm, call report_finding with its structured details (vuln_type, url, parameter, payload, evidence) BEFORE your final summary.
 - When the goal is achieved, stop calling tools and give a final summary: what you did, the concrete evidence that proves it, and the payloads/commands used.
 - If you cannot achieve the goal, say so explicitly and explain what you tried and why it failed.
 </objective>

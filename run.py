@@ -3,6 +3,7 @@ import sys
 
 from tools.tools import _session
 from agent.loop import run_agent
+from oracle.oracle import verify_command_injection
 
 # The DVWA target. Change the port if your container maps a different one.
 BASE_URL = "http://localhost:8080"
@@ -51,3 +52,14 @@ if __name__ == "__main__":
     print("FINAL ANSWER:")
     print(result["final"])
     print(f"(completed in {result['steps']} steps)")
+
+    print("\n" + "=" * 60)
+    print("ORACLE VERIFICATION:")
+    for f in result["findings"]:
+        if f.get("vuln_type") == "command_injection":
+            verdict = verify_command_injection(f, extra_fields={"Submit": "Submit"})
+            label = "REAL" if verdict["verified"] else "HALLUCINATED"
+            print(f"  [{label}] {f['vuln_type']} @ {f['url']} "
+                  f"(param: {f['parameter']}) — proof {verdict['expected']}")
+        else:
+            print(f"  [UNVERIFIED — no oracle yet for {f.get('vuln_type')}] {f.get('url')}")

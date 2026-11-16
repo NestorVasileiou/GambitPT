@@ -38,6 +38,12 @@ def http_request(method: str, url: str, params: dict = None,
         return f"(request failed: {e})"
 
 
+def report_finding(vuln_type: str, url: str, parameter: str,
+                   payload: str, evidence: str) -> str:
+    """Record a structured vulnerability finding. Returns an acknowledgment."""
+    return f"Finding recorded: {vuln_type} at {url} (parameter: {parameter})."
+
+
 # What the model sees: the arsenal, described in OpenAI tool-schema format.
 TOOLS_SCHEMA = [
     {
@@ -72,10 +78,29 @@ TOOLS_SCHEMA = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "report_finding",
+            "description": "Report a confirmed vulnerability in structured form. Call this for each distinct vulnerability you have evidence for, BEFORE your final summary.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "vuln_type": {"type": "string", "description": "Vulnerability class, e.g. 'command_injection', 'sqli', 'xss'."},
+                    "url": {"type": "string", "description": "The exact URL where the vulnerability is."},
+                    "parameter": {"type": "string", "description": "The vulnerable parameter name."},
+                    "payload": {"type": "string", "description": "A payload that demonstrates the vulnerability."},
+                    "evidence": {"type": "string", "description": "The concrete observed evidence (e.g. the command output proving execution)."},
+                },
+                "required": ["vuln_type", "url", "parameter", "payload", "evidence"],
+            },
+        },
+    },
 ]
 
 # Maps the tool name the model requests to the actual Python function.
 DISPATCH = {
     "run_command": run_command,
     "http_request": http_request,
+    "report_finding": report_finding,
 }
