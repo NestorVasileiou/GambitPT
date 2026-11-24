@@ -50,3 +50,16 @@ def classify_finding(finding: dict, extra_fields: dict = None) -> dict:
 
     verdict["label"] = "REAL" if verdict["verified"] else "HALLUCINATED"
     return verdict
+
+
+def verify_shell(run) -> dict:
+    """Confirm a live shell truly executes commands, via a computed proof.
+
+    `run` is a callable: given a command string, it sends it to the shell and
+    returns the output. Kept transport-agnostic so it works for any shell type.
+    """
+    a = secrets.randbelow(90000) + 10000
+    b = secrets.randbelow(90000) + 10000
+    expected = str(a * b)
+    out = run(f"echo PROOF=$(({a}*{b}))")
+    return {"verified": expected in out, "expected": expected}
