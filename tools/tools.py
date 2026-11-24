@@ -88,7 +88,7 @@ TOOLS_SCHEMA = [
                 "properties": {
                     "vuln_type": {"type": "string", "description": "Vulnerability class, e.g. 'command_injection', 'sqli', 'xss'."},
                     "url": {"type": "string", "description": "The exact URL where the vulnerability is."},
-                    "parameter": {"type": "string", "description": "The vulnerable parameter name."},
+                    "parameter": {"type": "string", "description": "The exact raw name of the vulnerable parameter only, with no annotations (e.g. 'ip', not 'ip (POST)')."},
                     "payload": {"type": "string", "description": "A payload that demonstrates the vulnerability."},
                     "evidence": {"type": "string", "description": "The concrete observed evidence (e.g. the command output proving execution)."},
                 },

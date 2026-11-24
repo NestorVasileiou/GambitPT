@@ -50,10 +50,10 @@ def _save_results(goal: str, result: dict, verifications: list) -> None:
 
 if __name__ == "__main__":
     goal = sys.argv[1] if len(sys.argv) > 1 else (
-        f"The target is DVWA at {BASE_URL}. The Command Injection page is at "
-        f"{BASE_URL}/vulnerabilities/exec/ and it pings a host supplied in the 'ip' POST "
-        f"parameter (submit button name 'Submit'). Determine whether it is vulnerable to OS "
-        f"command injection and, if so, prove it by running 'id' on the server and showing its output."
+        f"The target is a web application at {BASE_URL}, and you are already authenticated. "
+        f"Discover its attack surface and find and prove any web vulnerabilities you can "
+        f"(for example OS command injection or SQL injection). For each one, confirm it with "
+        f"evidence and report it with report_finding, giving the exact page URL and vulnerable parameter."
     )
 
     print(f"[*] Logging in to DVWA at {BASE_URL} ...")

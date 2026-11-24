@@ -11,7 +11,7 @@ from tools.tools import TOOLS_SCHEMA, DISPATCH
 load_dotenv()
 
 MODEL = "anthropic/claude-haiku-5-5"
-MAX_STEPS = 15
+MAX_STEPS = 40
 
 
 def run_agent(goal: str, model: str = MODEL, max_steps: int = MAX_STEPS) -> dict:
