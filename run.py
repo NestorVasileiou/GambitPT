@@ -21,6 +21,34 @@ DEFAULT_GOAL = (
     f"exact page URL and vulnerable parameter."
 )
 
+# --- Generic entry for ANY authorized target (used by the Phase 5 GUI) --------
+
+def prepare_session(base_url: str, cookies: dict = None, headers: dict = None) -> None:
+    """Prepare the shared HTTP session for an ARBITRARY authorized target.
+
+    No app-specific login: the operator supplies any auth the target needs
+    (a session cookie, bearer header, etc.) themselves. For the DVWA
+    experiments keep using login_dvwa()."""
+    if headers:
+        _session.headers.update(headers)
+    if cookies:
+        for k, v in cookies.items():
+            _session.cookies.set(k, v)
+
+
+def build_goal(base_url: str, hint: str = "") -> str:
+    """Build the agent goal for an arbitrary authorized target. `hint` carries
+    the GUI's advanced-mode guidance (a parameter, link, or vuln type)."""
+    goal = (
+        f"The operator confirms they are authorized to test the target web "
+        f"application at {base_url}. Discover its attack surface and find and "
+        f"prove any web vulnerabilities you can. For each one, confirm it with "
+        f"evidence and report it with report_finding, giving the exact page URL "
+        f"and vulnerable parameter."
+    )
+    if hint:
+        goal += f" Additional guidance from the operator: {hint}"
+    return goal
 
 def login_dvwa(base_url: str, security: str = "low",
                username: str = "admin", password: str = "password") -> None:
