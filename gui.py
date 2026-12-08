@@ -6,7 +6,8 @@ models. On a REAL command injection, 'open shell' launches an interactive shell
 in a new terminal (reverse shell if LHOST is set, else webshell), reusing
 exploit/reverse.py and exploit/webshell.py unchanged. 'Connect' starts OpenVPN
 from a chosen .ovpn and auto-fills LHOST from tun0. The optional Guidance field
-steers the agent (advanced mode); empty means simple mode. The core is untouched.
+steers the agent (advanced mode); empty means simple mode. A startup preflight
+check reports any missing external tools. The core is untouched.
 
 Run:  python gui.py        (needs:  pip install pyside6)
 Pressing Run makes real API calls — test with a cheap model + a spend limit.
@@ -348,6 +349,7 @@ class MainWindow(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
         self._build()
+        self._preflight()
 
     def _build(self):
         root = QVBoxLayout(self); root.setContentsMargins(0, 0, 0, 0); root.setSpacing(0)
@@ -442,6 +444,37 @@ class MainWindow(QWidget):
         self.console.setPlaceholderText("Agent activity will stream here when you press Run…")
         wrap = QHBoxLayout(); wrap.setContentsMargins(26, 0, 26, 22); wrap.addWidget(self.console)
         root.addLayout(wrap, 1)
+
+    def _preflight(self):
+        """On startup, report which external system tools are missing (instead
+        of failing cryptically mid-run). Non-blocking: the window opens either
+        way. We report and suggest the install command; we never auto-install."""
+        tools = {
+            "openvpn": "VPN connect",
+            "sqlmap": "SQL injection (agent)",
+            "ffuf": "content discovery (agent)",
+            "gobuster": "content discovery (agent)",
+            "nmap": "scanning (agent)",
+            "curl": "HTTP from the shell (agent)",
+            "ip": "tun0 / LHOST detection",
+        }
+        missing = [t for t in tools if not shutil.which(t)]
+        terms = ["x-terminal-emulator", "qterminal", "konsole",
+                 "xfce4-terminal", "gnome-terminal", "xterm"]
+        if not any(shutil.which(t) for t in terms):
+            missing.append("a terminal emulator (e.g. xterm)")
+        if not missing:
+            self.console.appendPlainText("[preflight] all required system tools found.")
+            return
+        self.console.appendPlainText(
+            "[preflight] The following tools need to be installed: " + ", ".join(missing))
+        pkgs = " ".join(t for t in missing if " " not in t)
+        if pkgs:
+            mgr = next((c for m, c in [("apt", "sudo apt install"),
+                                       ("dnf", "sudo dnf install"),
+                                       ("pacman", "sudo pacman -S")] if shutil.which(m)),
+                       "your package manager")
+            self.console.appendPlainText(f"[preflight] install with:  {mgr} {pkgs}")
 
     def _stat(self, number, label, dim=False):
         box = QVBoxLayout(); box.setSpacing(5)
