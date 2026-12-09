@@ -1,3 +1,7 @@
+# GambitPT — LLM-based Web Application Penetration Testing
+# Copyright (c) 2026 Nestor Vasileiou. All rights reserved. See LICENSE.
+# Non-commercial use with visible attribution; commercial use requires permission.
+
 import json
 import datetime
 from pathlib import Path
@@ -14,7 +18,25 @@ MODEL = "anthropic/claude-haiku-5-5"
 MAX_STEPS = 40
 
 
-def run_agent(goal: str, model: str = MODEL, max_steps: int = MAX_STEPS) -> dict:
+def _summarize_on_stop(messages: list, model: str) -> str:
+    """One no-tools completion asking the model to summarize what it has already
+    found and proven. Used when the operator stops the run early, so the GUI gets
+    a summary of the partial scan just like at a normal finish."""
+    msgs = messages + [{
+        "role": "user",
+        "content": ("The operator stopped the run early. Summarize the vulnerabilities "
+                    "you have found and proven so far, based only on what you have already "
+                    "tested. Do not start any new tests."),
+    }]
+    try:
+        resp = litellm.completion(model=model, messages=msgs, timeout=60, num_retries=2)
+        return resp.choices[0].message.content or "(stopped by operator)"
+    except Exception as e:
+        return f"(stopped by operator; summary unavailable: {e})"
+
+
+def run_agent(goal: str, model: str = MODEL, max_steps: int = MAX_STEPS,
+              stop_check=None) -> dict:
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": goal},
@@ -23,6 +45,19 @@ def run_agent(goal: str, model: str = MODEL, max_steps: int = MAX_STEPS) -> dict
     findings = []
 
     for step in range(1, max_steps + 1):
+        # Cooperative stop: checked at the step boundary, where the message list is
+        # in a consistent state (every assistant tool call already has its tool
+        # response appended). On stop we ask for a summary of what was proven so
+        # far and return the partial findings, which the oracle still verifies.
+        if stop_check and stop_check():
+            print("\n[stopped by operator] summarizing findings so far ...")
+            final = _summarize_on_stop(messages, model)
+            print(f"\n[stopped] {final}")
+            transcript.append({"step": step, "type": "stopped", "content": final})
+            _save_transcript(goal, model, transcript, findings)
+            return {"final": final, "steps": step - 1, "findings": findings,
+                    "transcript": transcript, "stopped": True}
+
         response = litellm.completion(
             model=model,
             messages=messages,

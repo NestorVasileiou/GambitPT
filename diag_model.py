@@ -1,3 +1,6 @@
+# GambitPT — LLM-based Web Application Penetration Testing
+# Copyright (c) 2026 Nestor Vasileiou. All rights reserved. See LICENSE.
+# Non-commercial use with visible attribution; commercial use requires permission.
 from dotenv import load_dotenv
 import litellm
 from agent.prompts import SYSTEM_PROMPT

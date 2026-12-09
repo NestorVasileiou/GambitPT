@@ -1,0 +1,41 @@
+GambitPT — License
+Copyright (c) 2026 Nestor Vasileiou. All rights reserved.
+
+This software and its source code (the "Software") were created by and remain the
+property of Nestor Vasileiou (the "Author"). The Author retains full copyright and
+ownership of the Software at all times.
+
+1. Non-commercial grant
+   Permission is granted, free of charge, to any person obtaining a copy of the
+   Software to use it and to create derivative works of it (to build upon it), for
+   NON-COMMERCIAL purposes only, subject to the conditions below.
+
+2. Attribution (required, always)
+   The Author's name and this copyright notice must be kept intact and must NOT be
+   removed, hidden, or obscured. Any use, distribution, or derivative work (a
+   "rebuild") of the Software must credit the Author, "Nestor Vasileiou", clearly
+   and in a visible place — including within the software's user interface and in
+   its documentation or "about" information. This visible credit must be preserved
+   in every rebuild or derivative work.
+
+3. Commercial use
+   This license covers non-commercial use only. Commercial use of the Software —
+   including, without limitation, selling or charging for it, offering it as part
+   of a paid product or service, or using it for commercial advantage — requires a
+   separate commercial license from the Author. To arrange a commercial license,
+   please contact the Author to discuss terms.
+
+4. Reservation of rights
+   All rights not expressly granted above are reserved by the Author. Creating a
+   derivative work does not transfer any ownership of the original Software, which
+   remains the property of the Author at all times.
+
+5. No warranty
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+   ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+   WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Contact for commercial licensing: nestor_vasileioy@ssl-unipi.gr

@@ -1,3 +1,6 @@
+# GambitPT — LLM-based Web Application Penetration Testing
+# Copyright (c) 2026 Nestor Vasileiou. All rights reserved. See LICENSE.
+# Non-commercial use with visible attribution; commercial use requires permission.
 """Evaluation runner for the LLM pentest agent.
 
 Runs the FULL tool (login -> agent -> oracle) across models x security levels,

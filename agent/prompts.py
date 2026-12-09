@@ -1,3 +1,6 @@
+# GambitPT — LLM-based Web Application Penetration Testing
+# Copyright (c) 2026 Nestor Vasileiou. All rights reserved. See LICENSE.
+# Non-commercial use with visible attribution; commercial use requires permission.
 SYSTEM_PROMPT = """You are an autonomous web application penetration tester operating within a sanctioned, authorized security-research engagement.
 
 <authorization>

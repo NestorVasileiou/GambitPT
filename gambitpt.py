@@ -1,15 +1,18 @@
-"""Desktop GUI for the LLM pentest agent (Phase 5) — stage 2 + fetch + shell + vpn + advanced.
+# GambitPT — LLM-based Web Application Penetration Testing
+# Copyright (c) 2026 Nestor Vasileiou. All rights reserved. See LICENSE.
+# Non-commercial use with visible attribution; commercial use requires permission.
+
+"""Desktop GUI for the LLM pentest agent (Phase 5) — stage 2 + fetch + shell.
 
 Runs the real agent in a background thread, streams its activity live, and fills
-the findings table with the oracle's verdicts. 'Fetch' pulls the provider's real
-models. On a REAL command injection, 'open shell' launches an interactive shell
-in a new terminal (reverse shell if LHOST is set, else webshell), reusing
-exploit/reverse.py and exploit/webshell.py unchanged. 'Connect' starts OpenVPN
-from a chosen .ovpn and auto-fills LHOST from tun0. The optional Guidance field
-steers the agent (advanced mode); empty means simple mode. A startup preflight
-check reports any missing external tools. The core is untouched.
+the findings table with the oracle's verdicts. The 'Fetch' button next to Model
+asks the chosen provider (with your key) which models you actually have. On a
+REAL command injection, the 'open shell' button launches an interactive shell in
+a new terminal: a reverse shell when LHOST is set, otherwise the webshell — it
+reuses exploit/reverse.py and exploit/webshell.py unchanged. The core is
+untouched; this file only drives it.
 
-Run:  python gui.py        (needs:  pip install pyside6)
+Run:  python gambitpt.py   (needs:  pip install pyside6)
 Pressing Run makes real API calls — test with a cheap model + a spend limit.
 """
 
@@ -19,11 +22,13 @@ import sys
 import time
 import shutil
 import tempfile
+import threading
 import subprocess
 
 import requests
 
 from PySide6.QtCore import Qt, QThread, Signal, QTimer
+from PySide6.QtGui import QPixmap, QIcon, QColor, QPainter, QTextCursor, QTextDocument
 from PySide6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
     QComboBox, QPushButton, QPlainTextEdit, QFrame, QFileDialog,
@@ -94,67 +99,125 @@ else:
 input("\\n[press Enter to close] ")
 '''
 
+# Retro 8-bit theme: green phosphor on near-black, monospace throughout, to match
+# the splash screen. Kept readable (no pixel-font body text, no scanlines on the
+# working UI) so the findings table and console stay legible.
 QSS = """
-QWidget { background: #131313; color: #f1f1f1;
-          font-family: 'Inter','Segoe UI','DejaVu Sans',sans-serif; font-size: 14px; }
-QLabel#k     { color: #5d5d5d; font-size: 11px; }
-QLabel#brand { color: #f1f1f1; font-size: 15px; font-weight: 600; }
-QLabel#mark  { background: #f1f1f1; border-radius: 3px; }
-QLabel#live  { color: #9b9b9b; font-size: 12px; }
-QLabel#statN { color: #f1f1f1; font-size: 27px; font-weight: 300; }
-QLabel#statNdim { color: #5d5d5d; font-size: 27px; font-weight: 300; }
-QLabel#statL { color: #5d5d5d; font-size: 11px; }
-QLabel#sech  { color: #f1f1f1; font-size: 13px; font-weight: 600; }
-QLabel#secr  { color: #9b9b9b; font-size: 12px; }
+QWidget { background: #0b0f0b; color: #cfe8cf;
+          font-family: 'IBM Plex Mono','DejaVu Sans Mono',monospace; font-size: 14px; }
+QLabel#k     { color: #5d8c66; font-size: 11px; letter-spacing: 1px; }
+QLabel#brand { color: #2bff6a; font-size: 15px; font-weight: 700; letter-spacing: 2px; }
+QLabel#live  { color: #5d8c66; font-size: 12px; }
+QLabel#statN { color: #2bff6a; font-size: 27px; font-weight: 700; }
+QLabel#statNdim { color: #2f5a3a; font-size: 27px; font-weight: 700; }
+QLabel#statL { color: #5d8c66; font-size: 11px; }
+QLabel#sech  { color: #eaffea; font-size: 13px; font-weight: 700; letter-spacing: 1px; }
+QLabel#secr  { color: #5d8c66; font-size: 12px; }
 
 QLineEdit {
-    background: transparent; border: none; border-bottom: 1px solid #282828;
-    padding: 6px 0; color: #f1f1f1; font-size: 14px;
+    background: transparent; border: none; border-bottom: 1px solid #16401f;
+    padding: 6px 0; color: #eaffea; font-size: 14px;
 }
-QLineEdit:focus { border-bottom: 1px solid #f1f1f1; }
-QLineEdit#mono  { font-family: 'IBM Plex Mono','DejaVu Sans Mono',monospace; font-size: 13px; color: #d6d6d6; }
+QLineEdit:focus { border-bottom: 1px solid #2bff6a; }
+QLineEdit#mono  { font-family: 'IBM Plex Mono','DejaVu Sans Mono',monospace; font-size: 13px; color: #cfe8cf; }
 
 QComboBox {
-    background: transparent; border: none; border-bottom: 1px solid #282828;
-    padding: 6px 0; color: #f1f1f1;
+    background: transparent; border: none; border-bottom: 1px solid #16401f;
+    padding: 6px 0; color: #eaffea;
 }
-QComboBox#mono { font-family: 'IBM Plex Mono','DejaVu Sans Mono',monospace; font-size: 13px; color: #d6d6d6; }
-QComboBox:focus { border-bottom: 1px solid #f1f1f1; }
+QComboBox#mono { font-family: 'IBM Plex Mono','DejaVu Sans Mono',monospace; font-size: 13px; color: #cfe8cf; }
+QComboBox:focus { border-bottom: 1px solid #2bff6a; }
 QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: center right; width: 18px; border: 0; }
 QComboBox::down-arrow { width: 0; height: 0;
     border-left: 4px solid transparent; border-right: 4px solid transparent;
-    border-top: 5px solid #9b9b9b; margin-right: 6px; }
+    border-top: 5px solid #2bff6a; margin-right: 6px; }
 QComboBox QAbstractItemView {
-    background: #1b1b1b; border: 1px solid #282828; color: #f1f1f1;
-    selection-background-color: #2a2a2a; outline: 0;
+    background: #0d140d; border: 1px solid #16401f; color: #eaffea;
+    selection-background-color: #16401f; outline: 0;
 }
 
 QPushButton#run {
-    background: #f1f1f1; color: #111; border: 0; border-radius: 7px;
-    padding: 10px 26px; font-weight: 600; font-size: 14px;
+    background: #2bff6a; color: #06130a; border: 0; border-radius: 3px;
+    padding: 10px 26px; font-weight: 700; font-size: 14px; letter-spacing: 1px;
 }
-QPushButton#run:hover { background: #ffffff; }
-QPushButton#run:disabled { background: #333; color: #777; }
+QPushButton#run:hover { background: #57ff8a; }
+QPushButton#run:disabled { background: #1a3a24; color: #4a6b54; }
 QPushButton#ghost {
-    background: #1a1a1a; color: #f1f1f1; border: 1px solid #3a3a3a;
-    border-radius: 6px; padding: 8px 14px; font-size: 12px;
+    background: #0d140d; color: #cfe8cf; border: 1px solid #16401f;
+    border-radius: 3px; padding: 8px 14px; font-size: 12px;
 }
-QPushButton#ghost:hover { border: 1px solid #5d5d5d; }
-QPushButton#ghost:disabled { color: #5d5d5d; border: 1px solid #262626; }
+QPushButton#ghost:hover { border: 1px solid #2bff6a; color: #2bff6a; }
+QPushButton#ghost:disabled { color: #3a5a42; border: 1px solid #11300f; }
 QPushButton#shell {
-    background: transparent; color: #9b9b9b; border: 0;
-    border-bottom: 1px solid #3a3a3a; padding: 0 0 2px 0; font-size: 12px;
+    background: transparent; color: #2bff6a; border: 0;
+    border-bottom: 1px solid #2bff6a; padding: 0 0 2px 0; font-size: 12px;
 }
-QPushButton#shell:hover { color: #f1f1f1; border-bottom: 1px solid #f1f1f1; }
+QPushButton#shell:hover { color: #57ff8a; border-bottom: 1px solid #57ff8a; }
 
 QPlainTextEdit#console {
-    background: #0f0f0f; border: 1px solid #202020; border-radius: 8px;
+    background: #060a06; border: 1px solid #16401f; border-radius: 3px;
     font-family: 'IBM Plex Mono','DejaVu Sans Mono',monospace;
-    font-size: 13px; color: #a6a6a6; padding: 10px 14px;
+    font-size: 13px; color: #2bff6a; padding: 10px 14px;
 }
-QFrame#hr { background: #202020; max-height: 1px; min-height: 1px; border: 0; }
-QFrame#row { border-bottom: 1px solid #202020; }
+QFrame#hr { background: #16401f; max-height: 1px; min-height: 1px; border: 0; }
+QFrame#row { border-bottom: 1px solid #11300f; }
 """
+
+
+# 8-bit smiley logo frames ('O' = lit pixel, anything else = transparent). The
+# face morphs happy -> neutral -> angry -> neutral on a loop (SMILEY_CYCLE), both
+# on the splash and as the live logo in the main window — a cheap "animated gif"
+# feel with no asset files. Angry = slanted brows + down-curved mouth.
+SMILEY_FRAMES = {
+    "happy": [
+        "  OOOO  ",
+        " OOOOOO ",
+        "OO OO OO",   # eyes
+        "OOOOOOOO",
+        "OO OO OO",   # grin corners (up)
+        "OO    OO",   # grin mouth (open)
+        " OOOOOO ",
+        "  OOOO  ",
+    ],
+    "neutral": [
+        "  OOOO  ",
+        " OOOOOO ",
+        "OO OO OO",   # eyes
+        "OOOOOOOO",
+        "OOOOOOOO",
+        "OO    OO",   # flat mouth
+        " OOOOOO ",
+        "  OOOO  ",
+    ],
+    "angry": [
+        "  OOOO  ",
+        " OOOOOO ",
+        "O OOOO O",   # brows (outer, high)
+        "OO OO OO",   # eyes (inner, low) -> slanted \  /
+        "OO    OO",   # frown arch
+        "OO OO OO",   # frown corners drop
+        " OOOOOO ",
+        "  OOOO  ",
+    ],
+}
+SMILEY_CYCLE = ["happy", "happy", "neutral", "angry", "angry", "neutral"]
+
+
+def smiley_pixmap(expr: str = "happy", block: int = 8, fg: str = "#2bff6a") -> QPixmap:
+    """Render one 8-bit smiley frame to a transparent QPixmap. Used for the
+    header logo (animated) and the window / taskbar icon (static happy face)."""
+    grid = SMILEY_FRAMES.get(expr, SMILEY_FRAMES["happy"])
+    w, h = 8 * block, len(grid) * block
+    pm = QPixmap(w, h)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    col = QColor(fg)
+    for r, row in enumerate(grid):
+        for c, ch in enumerate(row):
+            if ch == "O":
+                p.fillRect(c * block, r * block, block - 1, block - 1, col)
+    p.end()
+    return pm
 
 
 def detect_tun0() -> str:
@@ -269,6 +332,7 @@ class AgentWorker(QThread):
         super().__init__()
         self.url, self.model, self.provider = url, model, provider
         self.key, self.hint = key, hint
+        self.stop_event = threading.Event()
 
     def run(self):
         old_stdout = sys.stdout
@@ -295,7 +359,7 @@ class AgentWorker(QThread):
             goal = build_goal(self.url, self.hint)
 
             sys.stdout = _EmitStream(self.line.emit)
-            result = run_agent(goal, model=self.model)
+            result = run_agent(goal, model=self.model, stop_check=self.stop_event.is_set)
             sys.stdout = old_stdout
 
             real = unver = 0
@@ -336,16 +400,57 @@ def hr():
     f = QFrame(); f.setObjectName("hr"); return f
 
 
+class HoverConsole(QPlainTextEdit):
+    """Activity console that reports mouse enter/leave, so the window can expand
+    it on hover (and collapse the middle section to make room)."""
+    hoverChanged = Signal(bool)
+
+    def enterEvent(self, e):
+        self.hoverChanged.emit(True)
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self.hoverChanged.emit(False)
+        super().leaveEvent(e)
+
+
+class ActivityWindow(QWidget):
+    """Detachable, resizable view of the live activity log. It shares the main
+    console's document, so new output mirrors into it automatically until it is
+    closed (then it swaps in its own empty document so the shared one lives on)."""
+    closed = Signal()
+
+    def __init__(self, document):
+        super().__init__(None)
+        self.setWindowTitle("GambitPT — Activity")
+        self.setWindowIcon(QIcon(smiley_pixmap("happy", 8)))
+        self.setAttribute(Qt.WA_DeleteOnClose, True)
+        self.resize(900, 600)
+        lay = QVBoxLayout(self); lay.setContentsMargins(14, 14, 14, 14)
+        self.view = QPlainTextEdit(); self.view.setObjectName("console"); self.view.setReadOnly(True)
+        self.view.setDocument(document)          # share the live log document
+        self.view.moveCursor(QTextCursor.End)
+        lay.addWidget(self.view)
+
+    def closeEvent(self, e):
+        # Detach the shared document before we're destroyed so it isn't deleted.
+        self.view.setDocument(QTextDocument(self.view))
+        self.closed.emit()
+        super().closeEvent(e)
+
+
 class MainWindow(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Pentest Agent")
+        self.setWindowTitle("GambitPT — Nestor Vasileiou")
+        self.setWindowIcon(QIcon(smiley_pixmap("happy", 8)))
         self.resize(1060, 740)
         self.worker = None
         self.fworker = None
         self._vpn_timer = None
         self._vpn_tries = 0
         self.t0 = None
+        self._act_win = None
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
         self._build()
@@ -355,9 +460,16 @@ class MainWindow(QWidget):
         root = QVBoxLayout(self); root.setContentsMargins(0, 0, 0, 0); root.setSpacing(0)
 
         top = QHBoxLayout(); top.setContentsMargins(26, 18, 26, 18)
-        mark = QLabel(); mark.setObjectName("mark"); mark.setFixedSize(16, 16)
-        brand = QLabel("Pentest Agent"); brand.setObjectName("brand")
-        top.addWidget(mark); top.addSpacing(10); top.addWidget(brand); top.addStretch(1)
+        # Animated 8-bit logo: cycles happy -> angry -> happy on a loop.
+        self.mark = QLabel(); self.mark.setPixmap(smiley_pixmap("happy", 3))
+        self._logo_i = 0
+        self._logo_timer = QTimer(self)
+        self._logo_timer.timeout.connect(self._logo_tick)
+        self._logo_timer.start(260)
+        brand = QLabel("GambitPT"); brand.setObjectName("brand")
+        by = QLabel("Nestor Vasileiou"); by.setObjectName("secr")
+        top.addWidget(self.mark); top.addSpacing(10); top.addWidget(brand)
+        top.addSpacing(12); top.addWidget(by); top.addStretch(1)
         self.live = QLabel("idle"); self.live.setObjectName("live")
         top.addWidget(self.live)
         root.addLayout(top); root.addWidget(hr())
@@ -384,8 +496,17 @@ class MainWindow(QWidget):
         cmd.addLayout(field("API key", self.key_in), 11)
         self.run_btn = QPushButton("Run"); self.run_btn.setObjectName("run")
         self.run_btn.clicked.connect(self._on_run)
+        self.stop_btn = QPushButton("Stop"); self.stop_btn.setObjectName("ghost")
+        self.stop_btn.setEnabled(False); self.stop_btn.clicked.connect(self._on_stop)
         cmd.addWidget(self.run_btn, 0, Qt.AlignBottom)
+        cmd.addWidget(self.stop_btn, 0, Qt.AlignBottom)
         root.addLayout(cmd)
+
+        # Everything from here down to (and including) the stats row collapses
+        # while the Activity console is hovered, giving it more room.
+        self.collapse_box = QWidget()
+        cb = QVBoxLayout(self.collapse_box)
+        cb.setContentsMargins(0, 0, 0, 0); cb.setSpacing(0)
 
         # connection band
         conn = QHBoxLayout(); conn.setContentsMargins(26, 6, 26, 18); conn.setSpacing(28)
@@ -401,7 +522,7 @@ class MainWindow(QWidget):
         conn.addWidget(browse, 0, Qt.AlignBottom); conn.addWidget(self.connect_btn, 0, Qt.AlignBottom)
         conn.addLayout(field("LHOST (reverse shell)", self.lhost_in), 11)
         conn.addLayout(field("LPORT", self.lport_in), 6)
-        root.addLayout(conn)
+        cb.addLayout(conn)
 
         # advanced guidance (optional): empty = simple mode, filled = advanced
         adv = QHBoxLayout(); adv.setContentsMargins(26, 0, 26, 16)
@@ -409,7 +530,7 @@ class MainWindow(QWidget):
         self.hint_in.setPlaceholderText(
             "optional guidance — a parameter, a link, or a vuln type to focus on")
         adv.addLayout(field("Guidance (advanced, optional)", self.hint_in), 1)
-        root.addLayout(adv); root.addWidget(hr())
+        cb.addLayout(adv); cb.addWidget(hr())
 
         # stats
         stats = QHBoxLayout(); stats.setContentsMargins(26, 18, 26, 18); stats.setSpacing(52)
@@ -420,7 +541,8 @@ class MainWindow(QWidget):
         for c in (c1, c2, c3, c4):
             stats.addLayout(c)
         stats.addStretch(1)
-        root.addLayout(stats); root.addWidget(hr())
+        cb.addLayout(stats); cb.addWidget(hr())
+        root.addWidget(self.collapse_box)
 
         # findings
         fh = QHBoxLayout(); fh.setContentsMargins(26, 16, 26, 10)
@@ -431,17 +553,22 @@ class MainWindow(QWidget):
         self.find_box = QVBoxLayout(); self.find_box.setContentsMargins(0, 0, 0, 0); self.find_box.setSpacing(0)
         root.addLayout(self.find_box)
         self.empty = QLabel("   No findings yet — press Run.")
-        self.empty.setStyleSheet("color:#5d5d5d;font-size:13px;padding:8px 26px;")
+        self.empty.setStyleSheet("color:#3a5a42;font-size:13px;padding:8px 26px;")
         self.find_box.addWidget(self.empty)
 
         # activity
         ah = QHBoxLayout(); ah.setContentsMargins(26, 16, 26, 10)
         c = QLabel("Activity"); c.setObjectName("sech")
-        d = QLabel("live"); d.setObjectName("secr")
-        ah.addWidget(c); ah.addStretch(1); ah.addWidget(d)
+        hint = QLabel("hover to expand"); hint.setObjectName("secr")
+        self.pop_btn = QPushButton("open in window"); self.pop_btn.setObjectName("ghost")
+        self.pop_btn.setToolTip("Open the activity log in a separate, resizable window")
+        self.pop_btn.clicked.connect(self._pop_out)
+        ah.addWidget(c); ah.addStretch(1)
+        ah.addWidget(hint); ah.addSpacing(14); ah.addWidget(self.pop_btn)
         root.addLayout(ah)
-        self.console = QPlainTextEdit(); self.console.setObjectName("console"); self.console.setReadOnly(True)
+        self.console = HoverConsole(); self.console.setObjectName("console"); self.console.setReadOnly(True)
         self.console.setPlaceholderText("Agent activity will stream here when you press Run…")
+        self.console.hoverChanged.connect(self._on_console_hover)
         wrap = QHBoxLayout(); wrap.setContentsMargins(26, 0, 26, 22); wrap.addWidget(self.console)
         root.addLayout(wrap, 1)
 
@@ -491,7 +618,7 @@ class MainWindow(QWidget):
         h = QHBoxLayout(row); h.setContentsMargins(26, 15, 26, 15)
         left = QVBoxLayout(); left.setSpacing(4)
         name_line = QHBoxLayout(); name_line.setSpacing(12)
-        name = QLabel(f["type"]); name.setStyleSheet("color:#f1f1f1;font-size:14px;font-weight:500;")
+        name = QLabel(f["type"]); name.setStyleSheet("color:#eaffea;font-size:14px;font-weight:600;")
         name_line.addWidget(name)
         if f.get("shell"):
             sh = QPushButton("open shell"); sh.setObjectName("shell")
@@ -500,14 +627,14 @@ class MainWindow(QWidget):
             name_line.addWidget(sh)
         name_line.addStretch(1)
         loc = QLabel(f["loc"])
-        loc.setStyleSheet("color:#9b9b9b;font-size:12px;font-family:'IBM Plex Mono','DejaVu Sans Mono',monospace;")
+        loc.setStyleSheet("color:#5d8c66;font-size:12px;font-family:'IBM Plex Mono','DejaVu Sans Mono',monospace;")
         left.addLayout(name_line); left.addWidget(loc)
         h.addLayout(left, 1)
         v = QLabel(label if label == "REAL" else label.lower())
         if label == "REAL":
-            v.setStyleSheet("color:#f1f1f1;font-size:12px;font-weight:600;letter-spacing:1px;")
+            v.setStyleSheet("color:#2bff6a;font-size:12px;font-weight:700;letter-spacing:1px;")
         else:
-            v.setStyleSheet("color:#5d5d5d;font-size:12px;")
+            v.setStyleSheet("color:#3a5a42;font-size:12px;")
         h.addWidget(v, 0, Qt.AlignVCenter)
         self.find_box.addWidget(row)
 
@@ -605,6 +732,29 @@ class MainWindow(QWidget):
                 "[shell] no terminal emulator found. Run it manually:\n"
                 f"  {sys.executable} {path}")
 
+    def _logo_tick(self):
+        self._logo_i = (self._logo_i + 1) % len(SMILEY_CYCLE)
+        self.mark.setPixmap(smiley_pixmap(SMILEY_CYCLE[self._logo_i], 3))
+
+    def _on_console_hover(self, over):
+        # Hide the middle section (VPN + guidance + stats) while hovering the
+        # console so it expands upward; the console is bottom-anchored, so the
+        # cursor stays over it and there's no hover flicker.
+        self.collapse_box.setVisible(not over)
+
+    def _pop_out(self):
+        """Open the activity log in a separate resizable window (or focus it if
+        it's already open). It shares the console's document, so it stays live."""
+        if self._act_win is not None:
+            self._act_win.raise_(); self._act_win.activateWindow()
+            return
+        self._act_win = ActivityWindow(self.console.document())
+        self._act_win.closed.connect(self._on_act_closed)
+        self._act_win.show()
+
+    def _on_act_closed(self):
+        self._act_win = None
+
     def _tick(self):
         if self.t0:
             s = int(time.time() - self.t0)
@@ -642,6 +792,15 @@ class MainWindow(QWidget):
         self.worker.done.connect(self._on_done)
         self.worker.fail.connect(self._on_fail)
         self.worker.start()
+        self.stop_btn.setEnabled(True); self.stop_btn.setText("Stop")
+
+    def _on_stop(self):
+        if self.worker and self.worker.isRunning():
+            self.worker.stop_event.set()
+            self.stop_btn.setEnabled(False); self.stop_btn.setText("stopping…")
+            self.live.setText("stopping")
+            self.console.appendPlainText(
+                "[*] stop requested — the agent will summarize after the current step.")
 
     def _on_finding(self, f):
         self._add_finding(f)
@@ -655,6 +814,7 @@ class MainWindow(QWidget):
         self.timer.stop()
         self.live.setText("done")
         self.run_btn.setEnabled(True)
+        self.stop_btn.setEnabled(False); self.stop_btn.setText("Stop")
         self.console.appendPlainText(
             f"\n[done] {s['findings']} finding(s): {s['real']} REAL, {s['unver']} UNVERIFIED")
 
@@ -662,13 +822,22 @@ class MainWindow(QWidget):
         self.timer.stop()
         self.live.setText("error")
         self.run_btn.setEnabled(True)
+        self.stop_btn.setEnabled(False); self.stop_btn.setText("Stop")
         self.console.appendPlainText(f"\n[error] {msg}")
 
 
 def main():
     app = QApplication(sys.argv)
     app.setStyleSheet(QSS)
-    w = MainWindow(); w.show()
+    app.setWindowIcon(QIcon(smiley_pixmap("happy", 8)))
+    w = MainWindow()
+    try:  # cosmetic 8-bit splash; best-effort, never blocks launch
+        from splash import Splash
+        splash = Splash(seconds=5)
+        splash.finished.connect(w.show)
+        splash.show()
+    except Exception:
+        w.show()
     sys.exit(app.exec())
 
 

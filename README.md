@@ -1,4 +1,4 @@
-# LLM-based Web Application Penetration Testing
+# GambitPT — LLM-based Web Application Penetration Testing
 
 MSc thesis (University of Piraeus). An LLM-driven agent is given an arsenal of
 pentest tools, chooses and runs them against an **authorized** target, and
@@ -35,7 +35,7 @@ cd llm-pentest
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-python gui.py
+python gambitpt.py
 ```
 
 On another Linux distribution, also install the system tools first, e.g. on
@@ -62,7 +62,7 @@ session.
 
 ## Usage
 
-1. Run `python gui.py`.
+1. Run `python gambitpt.py`.
 2. **Target** — the base URL of the authorized target (e.g. `http://localhost:8080`).
 3. **Provider / Model / API key** — pick a provider, press **Fetch** to pull its
    real model list (or type a model string), and paste your key.
@@ -77,13 +77,22 @@ session.
 
 ## Structure
 
-- `gui.py`   — desktop GUI (drives the agent, oracle, and exploit modules)
-- `run.py`   — target setup (DVWA login / generic session) and goal building
-- `agent/`   — ReAct loop, LLM client (LiteLLM), prompts
-- `tools/`   — the arsenal (http_request, run_command, report_finding)
-- `oracle/`  — independent verification of claimed findings
-- `exploit/` — webshell and reverse shell primitives
-- `eval/`    — trials runner + scoring
-- `logs/`    — per-run transcripts (JSON)
-- `thesis/`  — the written thesis
-- `papers/`  — references
+- `gambitpt.py` — desktop GUI (drives the agent, oracle, and exploit modules)
+- `splash.py`   — retro startup splash screen (cosmetic)
+- `run.py`      — target setup (DVWA login / generic session) and goal building
+- `agent/`      — ReAct loop, LLM client (LiteLLM), prompts
+- `tools/`      — the arsenal (http_request, run_command, report_finding)
+- `oracle/`     — independent verification of claimed findings
+- `exploit/`    — webshell and reverse shell primitives
+- `eval/`       — trials runner + scoring
+- `logs/`       — per-run transcripts (JSON)
+- `thesis/`     — the written thesis
+- `papers/`     — references
+
+## Author & License
+
+Created by **Nestor Vasileiou** as an MSc thesis at the University of Piraeus.
+The Software is the property of the author. Non-commercial use and derivative
+works are permitted **only** with visible credit to the author kept intact in
+every rebuild. Commercial use requires the author's prior written permission and
+a separate agreement — see [LICENSE](LICENSE).
